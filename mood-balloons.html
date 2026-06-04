@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>기분 풍선 🎈</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg1:#fdfbff; --bg2:#eef3ff; --ink:#2b2b3a; --muted:#8a8aa0;
+    --card:#ffffff; --line:#ececf5;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+    color:var(--ink);
+    background:linear-gradient(160deg,var(--bg1),var(--bg2));
+    min-height:100dvh; overflow-x:hidden;
+  }
+  .wrap{max-width:560px;margin:0 auto;padding:16px;min-height:100dvh;display:flex;flex-direction:column}
+  h1{font-size:22px;margin:8px 0 2px;text-align:center;letter-spacing:-.5px}
+  .sub{color:var(--muted);text-align:center;font-size:13px;margin-bottom:14px}
+
+  /* character select */
+  #pick{flex:1;display:flex;flex-direction:column;justify-content:center}
+  .chars{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:8px}
+  .char{
+    background:var(--card);border:2px solid var(--line);border-radius:22px;
+    padding:22px 10px;text-align:center;cursor:pointer;transition:.15s;
+  }
+  .char:active{transform:scale(.96)}
+  .char .face{font-size:46px;line-height:1}
+  .char .nm{margin-top:8px;font-weight:600;font-size:15px}
+
+  /* header bar in app */
+  .topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+  .me{display:flex;align-items:center;gap:8px;font-weight:600}
+  .me .face{font-size:24px}
+  .switch{background:none;border:none;color:var(--muted);font-size:13px;cursor:pointer;text-decoration:underline}
+
+  /* tabs */
+  .tabs{display:flex;gap:6px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:5px;margin:10px 0}
+  .tabs button{flex:1;border:none;background:none;padding:9px;border-radius:10px;font-size:14px;font-weight:600;color:var(--muted);cursor:pointer}
+  .tabs button.on{background:var(--ink);color:#fff}
+
+  /* balloon field */
+  #field{position:relative;flex:1;min-height:46dvh;border-radius:20px;overflow:hidden;
+    background:radial-gradient(120% 100% at 50% 0%, #ffffff 0%, #f3f1fb 100%);
+    border:1px solid var(--line)}
+  .balloon{
+    position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;
+    width:84px;height:104px;border-radius:50% 50% 48% 48%;color:#fff;font-weight:700;font-size:14px;
+    cursor:pointer;user-select:none;box-shadow:inset -8px -10px 20px rgba(0,0,0,.18);
+    transition:transform .12s;
+  }
+  .balloon:active{transform:scale(.9)}
+  .balloon::after{content:"";position:absolute;bottom:-7px;left:50%;transform:translateX(-50%);
+    border-left:6px solid transparent;border-right:6px solid transparent;border-top:9px solid currentColor;opacity:.55}
+  .balloon .lbl{padding:0 4px;text-shadow:0 1px 2px rgba(0,0,0,.25)}
+
+  @keyframes burst{0%{transform:scale(1)}28%{transform:scale(1.45)}100%{transform:scale(0) rotate(28deg);opacity:0;filter:blur(2px)}}
+  .piece{position:absolute;width:11px;height:11px;border-radius:2px;pointer-events:none;z-index:5}
+  .shock{position:absolute;border-radius:50%;border:3px solid #fff;pointer-events:none;z-index:4}
+  @keyframes shake{0%,100%{transform:translate(0,0)}15%{transform:translate(-6px,3px)}30%{transform:translate(6px,-3px)}45%{transform:translate(-5px,-3px)}60%{transform:translate(5px,3px)}75%{transform:translate(-3px,2px)}}
+  .shake{animation:shake .34s ease-out}
+
+  .hint{text-align:center;color:var(--muted);font-size:13px;margin-top:10px}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);
+    background:var(--ink);color:#fff;padding:10px 18px;border-radius:999px;font-size:14px;
+    opacity:0;transition:.25s;pointer-events:none;z-index:50}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* views */
+  .view{display:none}
+  .view.on{display:block}
+
+  /* timeline */
+  .feed{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+  .row{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+  .dot{width:14px;height:14px;border-radius:50%;flex:none}
+  .row .who{font-size:20px;flex:none}
+  .row .txt{flex:1;font-size:14px;font-weight:600}
+  .row .tm{font-size:12px;color:var(--muted);flex:none}
+  .empty{text-align:center;color:var(--muted);padding:30px 0;font-size:14px}
+
+  /* chart */
+  .panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:4px}
+  .panel h3{margin:2px 0 12px;font-size:15px}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:12px;font-size:13px;color:var(--muted)}
+  .legend span{display:flex;align-items:center;gap:6px}
+  .legend i{width:11px;height:11px;border-radius:50%;display:inline-block}
+  .filterbar{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .filterbar button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer;color:var(--muted)}
+  .filterbar button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .foot{text-align:center;color:var(--muted);font-size:11px;margin-top:14px;padding-bottom:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>기분 풍선 🎈</h1>
+  <div class="sub">지금 마음에 닿는 풍선을 터뜨려요</div>
+
+  <!-- STEP 1: pick character -->
+  <section id="pick">
+    <div style="text-align:center;font-weight:600;margin-bottom:6px">누구로 들어올까요?</div>
+    <div class="chars" id="charGrid"></div>
+  </section>
+
+  <!-- STEP 2: app -->
+  <section id="app" style="display:none;flex:1;flex-direction:column">
+    <div class="topbar">
+      <div class="me"><span class="face" id="meFace"></span><span id="meName"></span></div>
+      <button class="switch" id="switchBtn">캐릭터 바꾸기</button>
+    </div>
+
+    <div class="tabs">
+      <button data-view="play" class="on">풍선</button>
+      <button data-view="feed">기록</button>
+      <button data-view="trend">추이</button>
+    </div>
+
+    <!-- play -->
+    <div class="view on" id="view-play" style="display:flex;flex-direction:column;flex:1">
+      <div id="field"></div>
+      <div class="hint">풍선을 톡 터뜨리면 그 기분이 기록돼요</div>
+    </div>
+
+    <!-- feed -->
+    <div class="view" id="view-feed">
+      <div class="feed" id="feed"></div>
+    </div>
+
+    <!-- trend -->
+    <div class="view" id="view-trend">
+      <div class="panel">
+        <h3>기분 비율</h3>
+        <canvas id="pieChart" height="200"></canvas>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div class="panel">
+        <h3>시간대별 기분 (일별)</h3>
+        <div class="filterbar" id="whoFilter"></div>
+        <canvas id="barChart" height="200"></canvas>
+      </div>
+    </div>
+
+    <div class="foot" id="foot">함께 쌓은 기록 0개</div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const SUPABASE_URL = "https://xgyhneaixndhfgoekrlj.supabase.co";
+const SUPABASE_KEY = "sb_publishable_Uiur8VMlmc_fDMovaqw8vQ_nhkb0XBG";
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const CHARACTERS = [
+  {id:"cat",  face:"🐱", name:"고양이"},
+  {id:"dog",  face:"🐶", name:"강아지"},
+  {id:"rabbit",face:"🐰", name:"토끼"},
+  {id:"fox",  face:"🦊", name:"여우"},
+];
+const CHAR_MAP = Object.fromEntries(CHARACTERS.map(c=>[c.id,c]));
+
+const MOODS = [
+  {key:"joy",     label:"기쁨",  color:"#FFC93C"},
+  {key:"calm",    label:"평온",  color:"#5BC8A8"},
+  {key:"excited", label:"설렘",  color:"#FF8FB1"},
+  {key:"grateful",label:"감사",  color:"#B58CFF"},
+  {key:"tired",   label:"피곤",  color:"#9AA3B2"},
+  {key:"anxious", label:"불안",  color:"#FF9F45"},
+  {key:"sad",     label:"슬픔",  color:"#5B8DEF"},
+  {key:"angry",   label:"화남",  color:"#F0606A"},
+];
+const MOOD_MAP = Object.fromEntries(MOODS.map(m=>[m.key,m]));
+
+let me = null;           // chosen character id
+let events = [];         // all mood_events
+let whoFilter = "all";   // for bar chart
+let pieChart, barChart;
+
+/* ---------- character select ---------- */
+const grid = document.getElementById("charGrid");
+CHARACTERS.forEach(c=>{
+  const el = document.createElement("div");
+  el.className = "char";
+  el.innerHTML = `<div class="face">${c.face}</div><div class="nm">${c.name}</div>`;
+  el.onclick = ()=>chooseChar(c.id);
+  grid.appendChild(el);
+});
+
+function chooseChar(id){
+  me = id;
+  try{ localStorage.setItem("mb_char", id); }catch(e){}
+  document.getElementById("pick").style.display="none";
+  const app = document.getElementById("app");
+  app.style.display="flex";
+  document.getElementById("meFace").textContent = CHAR_MAP[id].face;
+  document.getElementById("meName").textContent = CHAR_MAP[id].name;
+  spawnBalloons();
+}
+document.getElementById("switchBtn").onclick = ()=>{
+  document.getElementById("app").style.display="none";
+  document.getElementById("pick").style.display="flex";
+};
+
+/* restore previous choice */
+try{
+  const saved = localStorage.getItem("mb_char");
+  if(saved && CHAR_MAP[saved]) chooseChar(saved);
+}catch(e){}
+
+/* ---------- tabs ---------- */
+document.querySelectorAll(".tabs button").forEach(b=>{
+  b.onclick = ()=>{
+    document.querySelectorAll(".tabs button").forEach(x=>x.classList.remove("on"));
+    b.classList.add("on");
+    const v = b.dataset.view;
+    document.querySelectorAll(".view").forEach(x=>x.classList.remove("on"));
+    document.getElementById("view-"+v).classList.add("on");
+    if(v==="feed") renderFeed();
+    if(v==="trend") renderTrend();
+  };
+});
+
+/* ---------- balloons ---------- */
+const field = document.getElementById("field");
+function spawnBalloons(){
+  field.innerHTML="";
+  const W = field.clientWidth, H = field.clientHeight || 320;
+  const cols = 4, rows = 2;
+  MOODS.forEach((m,i)=>{
+    const b = document.createElement("div");
+    b.className="balloon";
+    b.style.background = `radial-gradient(circle at 32% 28%, #ffffffcc, ${m.color} 55%)`;
+    b.style.color = m.color;
+    b.innerHTML = `<span class="lbl">${m.label}</span>`;
+    const col = i % cols, row = Math.floor(i/cols);
+    const cw = W/cols, rh = (H)/rows;
+    const x = col*cw + cw/2 - 42 + (Math.random()*14-7);
+    const y = row*rh + rh/2 - 52 + (Math.random()*14-7);
+    b.style.left = Math.max(4,Math.min(W-88,x))+"px";
+    b.style.top  = Math.max(4,Math.min(H-110,y))+"px";
+    b.style.animation = `drift ${1.8+Math.random()*1.1}s ease-in-out ${Math.random()*0.8}s infinite`;
+    b.onclick = ()=>popBalloon(b,m);
+    field.appendChild(b);
+  });
+}
+// dynamic drifting keyframe injected
+const sheet = document.createElement("style");
+sheet.textContent = "@keyframes drift{0%{transform:translate(0,0) rotate(-4deg)}25%{transform:translate(7px,-12px) rotate(3deg)}50%{transform:translate(-5px,-20px) rotate(-2deg)}75%{transform:translate(6px,-9px) rotate(4deg)}100%{transform:translate(0,0) rotate(-4deg)}}";
+document.head.appendChild(sheet);
+
+window.addEventListener("resize", ()=>{ if(me) spawnBalloons(); });
+
+// crisp pop sound via WebAudio
+let actx;
+function playPop(){
+  try{
+    actx = actx || new (window.AudioContext||window.webkitAudioContext)();
+    if(actx.state==="suspended") actx.resume();
+    const t=actx.currentTime;
+    // thump
+    const o=actx.createOscillator(), g=actx.createGain();
+    o.type="sine"; o.frequency.setValueAtTime(420,t); o.frequency.exponentialRampToValueAtTime(70,t+0.12);
+    g.gain.setValueAtTime(0.5,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.15);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t+0.16);
+    // click/noise burst for the "pop"
+    const n=actx.createBufferSource(), buf=actx.createBuffer(1,actx.sampleRate*0.06,actx.sampleRate);
+    const d=buf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,2);
+    n.buffer=buf; const ng=actx.createGain(); ng.gain.setValueAtTime(0.35,t);
+    n.connect(ng).connect(actx.destination); n.start(t);
+  }catch(e){}
+}
+
+function confetti(x,y,baseColor){
+  const palette=[baseColor,"#ffffff","#FFD93D","#FF6B6B","#6BCB77","#4D96FF"];
+  for(let i=0;i<26;i++){
+    const p=document.createElement("div");
+    p.className="piece";
+    p.style.background=palette[(Math.random()*palette.length)|0];
+    const sz=7+Math.random()*8; p.style.width=sz+"px"; p.style.height=sz+"px";
+    p.style.borderRadius=Math.random()<0.5?"50%":"2px";
+    p.style.left=x+"px"; p.style.top=y+"px";
+    field.appendChild(p);
+    const ang=Math.random()*Math.PI*2, speed=70+Math.random()*120;
+    const dx=Math.cos(ang)*speed, dy=Math.sin(ang)*speed;
+    const rot=(Math.random()*720-360);
+    p.animate([
+      {transform:"translate(0,0) rotate(0deg)",opacity:1},
+      {transform:`translate(${dx}px,${dy+70}px) rotate(${rot}deg)`,opacity:0}
+    ],{duration:700+Math.random()*300,easing:"cubic-bezier(.2,.6,.3,1)"}).onfinish=()=>p.remove();
+  }
+  // shockwave ring
+  const ring=document.createElement("div");
+  ring.className="shock"; ring.style.left=x+"px"; ring.style.top=y+"px";
+  ring.style.width="10px"; ring.style.height="10px"; ring.style.marginLeft="-5px"; ring.style.marginTop="-5px";
+  ring.style.borderColor=baseColor;
+  field.appendChild(ring);
+  ring.animate([
+    {width:"10px",height:"10px",marginLeft:"-5px",marginTop:"-5px",opacity:.9,borderWidth:"4px"},
+    {width:"140px",height:"140px",marginLeft:"-70px",marginTop:"-70px",opacity:0,borderWidth:"1px"}
+  ],{duration:480,easing:"ease-out"}).onfinish=()=>ring.remove();
+}
+
+let busy=false;
+async function popBalloon(el,m){
+  if(busy) return; busy=true;
+  const r=el.getBoundingClientRect(), fr=field.getBoundingClientRect();
+  playPop();
+  if(navigator.vibrate) navigator.vibrate(55);
+  confetti(r.left-fr.left+42, r.top-fr.top+52, m.color);
+  field.classList.remove("shake"); void field.offsetWidth; field.classList.add("shake");
+  el.style.animation="burst .32s ease-out forwards";
+  toast(`${m.label} 기록됨 ${moodEmoji(m.key)}`);
+  // optimistic local add
+  const optimistic={character_id:me,mood_key:m.key,mood_label:m.label,color:m.color,created_at:new Date().toISOString()};
+  events.unshift(optimistic); updateFoot();
+  const {error} = await sb.from("mood_events").insert({
+    character_id: me, mood_key:m.key, mood_label:m.label, color:m.color
+  });
+  if(error){ toast("저장 실패: "+error.message); }
+  setTimeout(()=>{ spawnBalloons(); busy=false; }, 420);
+}
+
+function moodEmoji(k){return {joy:"😄",calm:"😌",excited:"🥰",grateful:"🙏",tired:"😮‍💨",anxious:"😟",sad:"😢",angry:"😠"}[k]||"🎈";}
+
+/* ---------- toast ---------- */
+let toastT;
+function toast(msg){
+  const t=document.getElementById("toast");
+  t.textContent=msg; t.classList.add("show");
+  clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove("show"),1600);
+}
+
+/* ---------- data load + realtime ---------- */
+async function loadAll(){
+  const {data,error}=await sb.from("mood_events").select("*").order("created_at",{ascending:false}).limit(500);
+  if(error){ console.error(error); return; }
+  events=data; updateFoot();
+  const active=document.querySelector(".tabs button.on")?.dataset.view;
+  if(active==="feed") renderFeed();
+  if(active==="trend") renderTrend();
+}
+loadAll();
+
+sb.channel("mood_rt")
+  .on("postgres_changes",{event:"INSERT",schema:"public",table:"mood_events"},(payload)=>{
+    const row=payload.new;
+    // avoid dup with optimistic (same char+mood within 5s)
+    const dup=events.find(e=>!e.id && e.character_id===row.character_id && e.mood_key===row.mood_key
+        && Math.abs(new Date(e.created_at)-new Date(row.created_at))<5000);
+    if(dup) Object.assign(dup,row); else events.unshift(row);
+    updateFoot();
+    const active=document.querySelector(".tabs button.on")?.dataset.view;
+    if(active==="feed") renderFeed();
+    if(active==="trend") renderTrend();
+  }).subscribe();
+
+// gentle polling fallback every 8s
+setInterval(loadAll, 8000);
+
+function updateFoot(){ document.getElementById("foot").textContent=`함께 쌓은 기록 ${events.length}개`; }
+
+/* ---------- feed ---------- */
+function timeAgo(iso){
+  const d=new Date(iso), now=new Date(), s=Math.floor((now-d)/1000);
+  if(s<60) return "방금";
+  if(s<3600) return Math.floor(s/60)+"분 전";
+  if(s<86400) return Math.floor(s/3600)+"시간 전";
+  const days=Math.floor(s/86400);
+  if(days<7) return days+"일 전";
+  return `${d.getMonth()+1}/${d.getDate()}`;
+}
+function renderFeed(){
+  const f=document.getElementById("feed");
+  if(!events.length){ f.innerHTML=`<div class="empty">아직 기록이 없어요.<br>풍선을 터뜨려 시작해요 🎈</div>`; return; }
+  f.innerHTML="";
+  events.slice(0,200).forEach(e=>{
+    const c=CHAR_MAP[e.character_id]||{face:"❓"};
+    const row=document.createElement("div"); row.className="row";
+    row.innerHTML=`<span class="dot" style="background:${e.color}"></span>
+      <span class="who">${c.face}</span>
+      <span class="txt">${e.mood_label} ${moodEmoji(e.mood_key)}</span>
+      <span class="tm">${timeAgo(e.created_at)}</span>`;
+    f.appendChild(row);
+  });
+}
+
+/* ---------- trend ---------- */
+function buildWhoFilter(){
+  const bar=document.getElementById("whoFilter");
+  bar.innerHTML="";
+  const opts=[{id:"all",face:"전체"}].concat(CHARACTERS.map(c=>({id:c.id,face:c.face+" "+c.name})));
+  opts.forEach(o=>{
+    const b=document.createElement("button");
+    b.textContent=o.face; if(o.id===whoFilter) b.classList.add("on");
+    b.onclick=()=>{whoFilter=o.id; renderTrend();};
+    bar.appendChild(b);
+  });
+}
+function renderTrend(){
+  buildWhoFilter();
+  // pie: mood distribution (all chars)
+  const counts={}; MOODS.forEach(m=>counts[m.key]=0);
+  events.forEach(e=>{ if(counts[e.mood_key]!==undefined) counts[e.mood_key]++; });
+  const labels=MOODS.map(m=>m.label), data=MOODS.map(m=>counts[m.key]), colors=MOODS.map(m=>m.color);
+  if(pieChart) pieChart.destroy();
+  pieChart=new Chart(document.getElementById("pieChart"),{
+    type:"doughnut",
+    data:{labels,datasets:[{data,backgroundColor:colors,borderWidth:2,borderColor:"#fff"}]},
+    options:{plugins:{legend:{display:false}},cutout:"58%"}
+  });
+  const lg=document.getElementById("legend"); lg.innerHTML="";
+  MOODS.forEach(m=>{ const s=document.createElement("span");
+    s.innerHTML=`<i style="background:${m.color}"></i>${m.label} ${counts[m.key]}`; lg.appendChild(s);});
+
+  // bar: stacked by day, filtered by who
+  const filtered = whoFilter==="all"? events : events.filter(e=>e.character_id===whoFilter);
+  const days=[]; const dayKey=d=>`${d.getMonth()+1}/${d.getDate()}`;
+  for(let i=6;i>=0;i--){ const d=new Date(); d.setDate(d.getDate()-i); days.push(dayKey(d)); }
+  const byDay={}; days.forEach(d=>{ byDay[d]={}; MOODS.forEach(m=>byDay[d][m.key]=0); });
+  filtered.forEach(e=>{ const k=dayKey(new Date(e.created_at)); if(byDay[k]) byDay[k][e.mood_key]++; });
+  const datasets=MOODS.map(m=>({label:m.label,data:days.map(d=>byDay[d][m.key]),backgroundColor:m.color}));
+  if(barChart) barChart.destroy();
+  barChart=new Chart(document.getElementById("barChart"),{
+    type:"bar",
+    data:{labels:days,datasets},
+    options:{responsive:true,scales:{x:{stacked:true,grid:{display:false}},
+      y:{stacked:true,beginAtZero:true,ticks:{precision:0}}},
+      plugins:{legend:{position:"bottom",labels:{boxWidth:11,font:{size:11}}}}}
+  });
+}
+</script>
+</body>
+</html>
