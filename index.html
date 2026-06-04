@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>기분 풍선 🎈</title>
+<title>귀티나는 방의 기분풍선 🎈</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
@@ -99,7 +99,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>기분 풍선 🎈</h1>
+  <h1>귀티나는 방의 기분풍선 🎈</h1>
   <div class="sub">지금 마음에 닿는 풍선을 터뜨려요</div>
 
   <!-- STEP 1: pick character -->
@@ -206,12 +206,6 @@ document.getElementById("switchBtn").onclick = ()=>{
   document.getElementById("app").style.display="none";
   document.getElementById("pick").style.display="flex";
 };
-
-/* restore previous choice */
-try{
-  const saved = localStorage.getItem("mb_char");
-  if(saved && CHAR_MAP[saved]) chooseChar(saved);
-}catch(e){}
 
 /* ---------- tabs ---------- */
 document.querySelectorAll(".tabs button").forEach(b=>{
@@ -434,6 +428,12 @@ function renderTrend(){
       plugins:{legend:{position:"bottom",labels:{boxWidth:11,font:{size:11}}}}}
   });
 }
+
+/* ---------- restore previous character choice (runs last, after all defs) ---------- */
+try{
+  const saved = localStorage.getItem("mb_char");
+  if(saved && CHAR_MAP[saved]) chooseChar(saved);
+}catch(e){ console.error("restore failed", e); }
 </script>
 </body>
 </html>
